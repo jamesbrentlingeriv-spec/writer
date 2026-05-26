@@ -1,0 +1,93 @@
+// Visus Scribe — Prisma Schema (SQLite)
+// Tracks Books, Chapters, Scene Beats, Lore/Fact entries, and AI Configuration
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Book ────────────────────────────────────────────────────────────────────
+model Book {
+  id          String   @id @default(cuid())
+  title       String
+  subtitle    String?
+  genre       String   // "FICTION" | "NONFICTION"
+  mode        String   // "NOVEL" | "ANTHOLOGY" | "TECHNICAL_GUIDE" | "BIOGRAPHY" | "ESSAY"
+  fullOutline String?  // JSON: hierarchical outline of the entire book
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  chapters    Chapter[]
+  loreEntries LoreEntry[]
+}
+
+// ─── Chapter ──────────────────────────────────────────────────────────────────
+model Chapter {
+  id            String   @id @default(cuid())
+  bookId        String
+  chapterNumber Int
+  title         String
+  summary       String?  // Auto-generated summary for the sliding context window
+  status        String   @default("OUTLINE") // OUTLINE | DRAFTING | COMPLETE
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  book          Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  sceneBeats    SceneBeat[]
+
+  @@unique([bookId, chapterNumber])
+}
+
+// ─── Scene Beat (sub-chapter unit) ───────────────────────────────────────────
+model SceneBeat {
+  id          String   @id @default(cuid())
+  chapterId   String
+  beatNumber  Int
+  heading     String   // e.g. "Opening Scene", "Confrontation", "Key Concept: Recursion"
+  content     String   @default("") // The generated prose or text
+  status      String   @default("PENDING") // PENDING | GENERATING | COMPLETE
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  chapter     Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@unique([chapterId, beatNumber])
+}
+
+// ─── Lore / Fact Sheet Entry (RAG knowledge base) ────────────────────────────
+model LoreEntry {
+  id        String   @id @default(cuid())
+  bookId    String
+  category  String   // "CHARACTER" | "LOCATION" | "FACT" | "CONCEPT" | "RESEARCH"
+  key       String   // short name / label
+  content   String   // full description or research notes
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, category, key])
+}
+
+// ─── AI Configuration (per project / global) ─────────────────────────────────
+model AIConfig {
+  id       String @id @default(cuid())
+  model    String @default("openai/gpt-oss-20b:free")
+  endpoint String @default("https://openrouter.ai/api/v1")
+
+  // Generation defaults
+  temperature  Float @default(0.8)
+  maxTokens    Int   @default(4096)
+  topP         Float @default(0.95)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
